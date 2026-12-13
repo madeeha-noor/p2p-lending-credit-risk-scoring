@@ -13,6 +13,8 @@ probabilities into **interpretable credit-risk bands**, audits the result for
 > (4) *calibrated* probabilities (not just rankings), (5) fairness as a
 > first-class evaluation step.
 
+**Live Interactive Dashboard:** https://p2p-lending-credit-risk-scoring-tuxqenptt82ehctsjbijuh.streamlit.app/
+
 ---
 
 ## 1. Project Structure
