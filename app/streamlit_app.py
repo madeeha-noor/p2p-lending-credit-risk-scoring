@@ -630,7 +630,7 @@ def tab_fairness(assets: dict) -> None:
                 {"observed_default_rate": "{:.1%}", "mean_pred_pd": "{:.1%}", "approval_rate": "{:.1%}",
                  "fpr": "{:.1%}", "fnr": "{:.1%}", "di_ratio": "{:.2f}", "fpr_ratio": "{:.2f}",
                  "n": "{:,}"}, na_rep="-").hide(axis="index"))
-    st.caption("`addr_state` 
+    
       st.caption("`addr_state` is used strictly for post-hoc fairness auditing and is excluded from model training features.")
 
 
