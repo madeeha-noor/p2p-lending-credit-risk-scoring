@@ -634,6 +634,27 @@ def tab_fairness(assets: dict) -> None:
         st.caption("`addr_state` is used strictly for post-hoc fairness auditing and is excluded from model training features.")
 
 
+def main() -> None:
+    assets = require_artifacts()
+    st.title("🏦 Peer-to-Peer Lending Default Risk & Credit Scoring")
+    st.caption(
+        "Calibrated LightGBM default probability, risk score bands (A–E), "
+        "TreeSHAP borrower risk drivers, and fairness governance audit."
+    )
+    inputs, overrides = sidebar_inputs(assets["art"])
+    t1, t2, t3 = st.tabs([
+        "Borrower Risk Scoring",
+        "Model & Calibration Validation",
+        "Fairness & Governance Audit",
+    ])
+    with t1:
+        tab_score(assets, inputs, overrides)
+    with t2:
+        tab_performance(assets)
+    with t3:
+        tab_fairness(assets)
+
+
 if __name__ == "__main__":
     main()
 
