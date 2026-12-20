@@ -36,10 +36,12 @@ p2p-credit-risk/
 └── results/                  # tables + figures + audit logs
 ```
 
-| Module | Status in this delivery |
+| Module | Status |
 |---|---|
-| `requirements.txt`, `README.md`, `src/data_prep.py` | ✅ delivered (this step) |
-| `src/train_evaluate.py`, `src/scoring_fairness.py`, `app/streamlit_app.py` | ⏭ next step (interfaces documented below) |
+| `src/data_prep.py` | Chunked CSV loading, leakage controls, missing-field reporting, temporal split |
+| `src/eda.py`, `src/pipeline.py` | EDA outputs and one-command orchestration |
+| `src/train_evaluate.py`, `src/scoring_fairness.py` | Model training/evaluation and risk-band/fairness reporting |
+| `app/streamlit_app.py` | Interactive scoring, validation, fairness, and EDA tabs |
 
 ---
 
@@ -51,21 +53,21 @@ python -m venv .venv
 source .venv/bin/activate          # Windows: .venv\Scripts\activate
 pip install -r requirements.txt
 
-# 2) Data preparation  (auto-generates 50,000 synthetic loans if no real CSV found)
-python -m src.data_prep
+# 2) Put the public CSV in data/raw/, then run the full real-data pipeline.
+# Replace the URL with the exact Kaggle dataset page used for your download.
+python -m src.pipeline --csv-path data/raw/accepted_2007_to_2018Q4.csv.gz --source-url "<exact Kaggle page URL>"
 
-# 3) Train, calibrate, evaluate                       (next step)
-python -m src.train_evaluate
-
-# 4) Risk bands + fairness audit                      (next step)
-python -m src.scoring_fairness
-
-# 5) Dashboard                                        (next step)
+# 3) Start the dashboard
 streamlit run app/streamlit_app.py
 ```
 
 **Always run commands from the project root** (the folder containing `src/`),
 using `python -m src.<module>` so package imports resolve.
+
+The pipeline defaults to a real CSV and fails if it cannot find one; synthetic data
+must be explicitly requested with `python -m src.pipeline --source synthetic`.
+Never present synthetic metrics as evaluation on public data. A real-data run is
+provenance-verified only when its exact source URL is recorded in the artifacts.
 
 ---
 
@@ -75,11 +77,13 @@ using `python -m src.<module>` so package imports resolve.
 
 | Mode | How it is selected | Behaviour |
 |---|---|---|
-| **Real LendingClub CSV** | A file named `accepted_2007_to_2018Q4.csv[.gz]`, `lending_club.csv`, `loan.csv` or `lending_club_loans.csv` in `data/raw/`; or `--csv-path`; or env var `LENDINGCLUB_CSV` | Streamed in chunks |
+| **Real LendingClub CSV** | A file named `accepted_2007_to_2018Q4.csv[.gz]`, `lending_club_loan_two.csv`, `lending_club.csv`, `loan.csv` or `lending_club_loans.csv` in `data/raw/`; or `--csv-path`; or env var `LENDINGCLUB_CSV` | Streamed in chunks |
 | **Synthetic fallback** | No real file found (or `--source synthetic`) | Generates **50,000 loans, issued 2012-01 → 2018-12**, in the LendingClub schema, writes `data/raw/lendingclub_synthetic.csv`, then loads it through the *same* chunked code path |
 
-Download the real data from Kaggle ("Lending Club Loan Data", file
-`accepted_2007_to_2018Q4.csv`) and drop it into `data/raw/`. No code changes needed.
+Place the dataset in `data/raw/` or pass its path with `--csv-path`. The loader
+accepts both the wide `accepted_2007_to_2018Q4.csv[.gz]` schema and smaller
+LendingClub extracts such as `lending_club_loan_two.csv`. Record the exact dataset
+page URL with `--source-url`; the code does not guess the source or license.
 
 ### 3.2 Memory-efficient chunked processing
 
@@ -125,10 +129,16 @@ settlement_* fields). Three layers of defence:
 3. **Defensive drop + assertion** – `drop_leakage_columns()` runs on every chunk and
    `assert_no_leakage()` is executed on the final dataset.
 
-> `grade` / `sub_grade` are not used as model features: they are LendingClub's own
+> `address`, `grade`, and `sub_grade` are never loaded or used as model features.
+> `grade` / `sub_grade` are LendingClub's own
 > risk output and are almost a deterministic function of `int_rate`.
 > `addr_state` is **kept only as an audit attribute** for fairness analysis – it is **not** a model feature
 > (geography is a well-known proxy for protected classes).
+
+Smaller extracts may omit FICO, inquiries, delinquencies, or state. Missing fields are
+kept missing, recorded in `data/processed/metadata.json`, excluded from user-entered
+scoring controls, and explicitly marked unavailable in dashboard/fairness outputs.
+No missing values are synthesized for these fields.
 
 ### 3.5 Temporal split (no time-travel leakage)
 
@@ -174,6 +184,7 @@ python -m src.data_prep                                   # auto: real CSV if fo
 python -m src.data_prep --source synthetic --n-rows 50000 --seed 42
 python -m src.data_prep --source synthetic --regenerate   # force re-generation
 python -m src.data_prep --csv-path data/raw/accepted_2007_to_2018Q4.csv --chunksize 200000
+python -m src.data_prep --csv-path data/raw/lending_club_loan_two.csv --source-url "<exact source page URL>"
 python -m src.data_prep --csv-path <file> --max-rows 500000      # quick dev run
 python -m src.data_prep --test-size 0.25
 python -m src.data_prep --cutoff-date 2017-01-01 --embargo-months 3
@@ -188,6 +199,7 @@ python -m src.data_prep --cutoff-date 2017-01-01 --embargo-months 3
 | `data/processed/metadata.json` | Feature lists, cutoff date, class balance, leakage columns dropped |
 | `results/leakage_audit.txt` | Leakage columns found and why they were excluded |
 | `results/vintage_summary.csv` | Loans & default rate per issue year |
+| `results/eda_summary.csv`, `results/eda_overview.png` | Feature missingness/distributions and resolved-loan outcome/vintage overview |
 
 **Programmatic API (used by later modules)**
 
@@ -203,7 +215,7 @@ train, test, meta = load_or_prepare_data()
 
 ---
 
-## 5. Modeling & Calibration (`src/train_evaluate.py`) – *planned*
+## 5. Modeling & Calibration (`src/train_evaluate.py`)
 
 * **Logistic Regression** (`class_weight="balanced"`) inside a `Pipeline`
   (median imputation + scaling for numerics, one-hot for categoricals).
@@ -216,7 +228,7 @@ train, test, meta = load_or_prepare_data()
 * **Plots:** `results/roc_pr_curves.png`, `results/calibration_curve.png`.
 * **Artifacts:** `models/*.joblib`, `results/test_predictions.parquet` (consumed by the scoring/fairness step).
 
-## 6. Risk Bands & Fairness (`src/scoring_fairness.py`) – *planned*
+## 6. Risk Bands & Fairness (`src/scoring_fairness.py`)
 
 | Band | Label | Calibrated PD |
 |---|---|---|
@@ -234,11 +246,14 @@ train, test, meta = load_or_prepare_data()
   approval rate, False Positive Rate (good borrowers wrongly flagged), disparate-impact
   ratio (four-fifths rule) → `results/score_bands_fairness.png` (+ CSV).
 
-## 7. Dashboard (`app/streamlit_app.py`) – *planned*
+## 7. Dashboard (`app/streamlit_app.py`)
 
-Inputs: loan amount, term, interest rate, annual income, DTI, FICO, purpose, home ownership.
-Outputs: calibrated default probability, credit-risk band, and the top risk drivers
-(per-feature contributions from LightGBM's native SHAP values). Unspecified features
+Inputs: loan amount, term, interest rate, annual income, DTI, purpose, home ownership,
+plus FICO and other credit details only when those fields exist in the training data.
+Outputs: calibrated default probability, credit-risk band, top risk drivers,
+model validation, EDA, and fairness audit. Unavailable source fields are identified
+in the UI and are not represented as observed data. Local explanations use LightGBM's
+feature contributions. Unspecified available features
 are filled with training medians / modes; the instalment is computed from the amortisation formula.
 
 ---
@@ -272,3 +287,20 @@ date filter, and LightGBM supports distributed training. For the full ~2.2 M-row
 | Date parsing yields many NaT | Month names are parsed with `%b-%Y`; use an English locale |
 | Memory pressure on the full file | Lower `--chunksize` or use `--max-rows` |
 | Want a new synthetic sample | `--source synthetic --regenerate --seed <n>` |
+| Kaggle `.csv.gz` upload may be incomplete | Run `gzip -t data/raw/accepted_2007_to_2018Q4.csv.gz`; fix/re-download it if the check fails |
+| Tests | Run `python -m unittest discover -s tests -v` |
+
+### Single-command public-data run
+
+From the repository root, after placing the complete CSV in `data/raw/`:
+
+```bash
+python -m src.pipeline \
+  --csv-path data/raw/accepted_2007_to_2018Q4.csv.gz \
+  --source-url "<exact Kaggle dataset page URL>"
+```
+
+The pipeline intentionally defaults to a real CSV. For a clearly labeled
+synthetic-only demonstration, pass `--source synthetic`; those metrics do not
+satisfy a requirement to evaluate on public data. Loan-level raw files are
+ignored by Git and should not be committed.
