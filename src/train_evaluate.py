@@ -732,6 +732,11 @@ def train_and_evaluate(
         },
         "data_mode": data_meta.get("data_mode", "unknown"),
         "source_file": data_meta.get("source_file", "unknown"),
+        "source_url": data_meta.get("source_url"),
+        "provenance_note": data_meta.get("provenance_note", "Dataset provenance not recorded."),
+        "unavailable_model_features": data_meta.get("unavailable_model_features", []),
+        "available_audit_columns": data_meta.get("available_audit_columns", []),
+        "unavailable_audit_columns": data_meta.get("unavailable_audit_columns", []),
         "seed": int(seed),
         "calibration": {
             "method": cal_method,
@@ -800,6 +805,11 @@ def train_and_evaluate(
         ]
         pred_cols = list(dict.fromkeys(c for c in base_cols if c in test_df.columns))
         preds_df = test_df[pred_cols].copy()
+        unavailable_features = set(data_meta.get("unavailable_model_features", []))
+        if "addr_state" not in data_meta.get("available_audit_columns", []):
+            preds_df["addr_state"] = "Unavailable"
+        if "home_ownership" in unavailable_features:
+            preds_df["home_ownership"] = "Unavailable"
         preds_df["prob_logreg"] = test_prob_logreg.astype(np.float32)
         preds_df["prob_lgbm_raw"] = test_prob_lgbm_raw.astype(np.float32)
         preds_df["prob_lgbm_cal"] = test_prob_lgbm_cal.astype(np.float32)
