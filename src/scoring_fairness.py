@@ -174,7 +174,7 @@ def load_predictions(prob_col: str = PROB_COL, path: Path = TEST_PREDS_PATH) -> 
             f"{_rel(path)} not found. Run `python -m src.train_evaluate` first."
         )
     df = pd.read_parquet(path)
-    required = [prob_col, TARGET, *SENSITIVE_ATTRIBUTES]
+    required = [prob_col, TARGET]
     missing = [c for c in required if c not in df.columns]
     if missing:
         raise ValueError(
@@ -189,10 +189,69 @@ def load_predictions(prob_col: str = PROB_COL, path: Path = TEST_PREDS_PATH) -> 
     df[prob_col] = df[prob_col].astype("float64").clip(0.0, 1.0)
     df[TARGET] = df[TARGET].astype(int)
     for col in SENSITIVE_ATTRIBUTES:
-        df[col] = df[col].fillna("UNK").astype(str)
+        if col not in df.columns:
+            df[col] = "Unavailable"
+        else:
+            df[col] = df[col].fillna("UNK").astype(str)
     if df[TARGET].nunique() < 2:
         raise ValueError("Test predictions contain a single class; cannot validate bands.")
     return df.reset_index(drop=True)
+
+
+def _unavailable_group_metrics(
+    df: pd.DataFrame, attr: str, prob_col: str, declined: np.ndarray
+) -> Tuple[pd.DataFrame, dict]:
+    """Represent an absent audit attribute without treating a placeholder as a group."""
+    y = df[TARGET].to_numpy(dtype=int)
+    p = df[prob_col].to_numpy(dtype="float64")
+    declined = np.asarray(declined, dtype=bool)
+    n = len(y)
+    n_defaults = int(y.sum())
+    n_good = n - n_defaults
+    fp = int(np.sum(declined & (y == 0)))
+    bad_approved = int(np.sum((~declined) & (y == 1)))
+    overall = {
+        "n": n,
+        "default_rate": n_defaults / n if n else np.nan,
+        "mean_pred_pd": float(p.mean()) if n else np.nan,
+        "approval_rate": 1.0 - float(declined.mean()) if n else np.nan,
+        "fpr": fp / n_good if n_good else np.nan,
+        "fnr": bad_approved / n_defaults if n_defaults else np.nan,
+    }
+    row = {
+        "attribute": attr,
+        "group": "Unavailable",
+        "n": 0,
+        "n_defaults": 0,
+        "observed_default_rate": np.nan,
+        "mean_pred_pd": np.nan,
+        "calibration_gap": np.nan,
+        "decline_rate": np.nan,
+        "approval_rate": np.nan,
+        "fpr": np.nan,
+        "fpr_ci_low": np.nan,
+        "fpr_ci_high": np.nan,
+        "fnr": np.nan,
+        "reference_group": "",
+        "di_ratio": np.nan,
+        "fpr_ratio": np.nan,
+        "fpr_diff": np.nan,
+        "eligible": False,
+        "flag_di": False,
+        "flag_fpr": False,
+        "assessment": "Unavailable: field absent from source",
+        "n_good": 0,
+        "n_declined": 0,
+        "n_fp": 0,
+        "n_bad_approved": 0,
+        "availability": "unavailable",
+    }
+    return pd.DataFrame([row]), {
+        "overall": overall,
+        "reference_group": None,
+        "reference_approval_rate": np.nan,
+        "available": False,
+    }
 
 
 # --------------------------------------------------------------------------- #
@@ -397,6 +456,7 @@ def compute_group_metrics(
         return "OK"
 
     tbl["assessment"] = tbl.apply(_assess, axis=1)
+    tbl["availability"] = "available"
     tbl = tbl.sort_values("n", ascending=False).reset_index(drop=True)
 
     ordered = [
@@ -404,8 +464,14 @@ def compute_group_metrics(
         "calibration_gap", "approval_rate", "decline_rate", "fpr", "fpr_ci_low", "fpr_ci_high",
         "fnr", "di_ratio", "fpr_ratio", "fpr_diff", "eligible", "flag_di", "flag_fpr",
         "assessment", "reference_group", "n_good", "n_declined", "n_fp", "n_bad_approved",
+        "availability",
     ]
-    info = {"overall": overall, "reference_group": ref_group, "reference_approval_rate": ref_rate}
+    info = {
+        "overall": overall,
+        "reference_group": ref_group,
+        "reference_approval_rate": ref_rate,
+        "available": True,
+    }
     return tbl[ordered], info
 
 
@@ -577,7 +643,11 @@ def plot_fairness_dashboard(
     ref_ap_s = st_info["reference_approval_rate"]
     _flagged_bars(
         axes[1, 0], st_ap, "approval_rate", "flag_di",
-        f"Approval Rate by addr_state (top {len(st_top)} states by volume)",
+        (
+            f"Approval Rate by addr_state (top {len(st_top)} states by volume)"
+            if st_info.get("available", True)
+            else "State-based fairness unavailable in source data"
+        ),
         "Approval rate",
         hlines=[
             (st_info["overall"]["approval_rate"], "#555555", ":", "Overall approval rate"),
@@ -592,7 +662,11 @@ def plot_fairness_dashboard(
     ov_fpr_s = st_info["overall"]["fpr"]
     _flagged_bars(
         axes[1, 1], st_fpr, "fpr", "flag_fpr",
-        f"False Positive Rate by addr_state (top {len(st_top)} states by volume)",
+        (
+            f"False Positive Rate by addr_state (top {len(st_top)} states by volume)"
+            if st_info.get("available", True)
+            else "State-based FPR unavailable in source data"
+        ),
         "FPR (95% Wilson CI)",
         ci_cols=("fpr_ci_low", "fpr_ci_high"),
         hlines=[
@@ -717,8 +791,14 @@ def run_scoring_fairness(
         min_negatives=min_negatives, di_threshold=di_threshold,
         fpr_ratio_threshold=fpr_ratio_threshold, reference=reference,
     )
-    ho_tbl, ho_info = compute_group_metrics(df, "home_ownership", **kwargs)
-    st_tbl, st_info = compute_group_metrics(df, "addr_state", **kwargs)
+    if df["home_ownership"].eq("Unavailable").all():
+        ho_tbl, ho_info = _unavailable_group_metrics(df, "home_ownership", prob_col, declined)
+    else:
+        ho_tbl, ho_info = compute_group_metrics(df, "home_ownership", **kwargs)
+    if df["addr_state"].eq("Unavailable").all():
+        st_tbl, st_info = _unavailable_group_metrics(df, "addr_state", prob_col, declined)
+    else:
+        st_tbl, st_info = compute_group_metrics(df, "addr_state", **kwargs)
     fairness_df = pd.concat([ho_tbl, st_tbl], ignore_index=True)
 
     # ---- 3. Persist ------------------------------------------------------------------
