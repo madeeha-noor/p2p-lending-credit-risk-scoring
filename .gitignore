@@ -221,3 +221,8 @@ __marimo__/
 
 # Streamlit
 .streamlit/secrets.toml
+
+# Public loan-level data and generated processed datasets should not be committed.
+data/raw/*.csv
+data/raw/*.csv.gz
+data/processed/*.parquet
