@@ -58,6 +58,7 @@ SYNTHETIC_CSV_NAME = "lendingclub_synthetic.csv"
 REAL_CSV_CANDIDATES = [
     "accepted_2007_to_2018Q4.csv",
     "accepted_2007_to_2018Q4.csv.gz",
+    "lending_club_loan_two.csv",
     "lending_club.csv",
     "loan.csv",
     "lending_club_loans.csv",
@@ -98,19 +99,47 @@ NUMERIC_FEATURES: List[str] = [
 CATEGORICAL_FEATURES: List[str] = ["purpose", "home_ownership", "verification_status"]
 MODEL_FEATURES: List[str] = NUMERIC_FEATURES + CATEGORICAL_FEATURES
 FINAL_COLUMNS: List[str] = [DATE_COL] + MODEL_FEATURES + AUDIT_COLUMNS + [TARGET]
+FEATURE_SOURCE_COLUMNS: Dict[str, List[str]] = {
+    "loan_amnt": ["loan_amnt"],
+    "term_months": ["term"],
+    "int_rate": ["int_rate"],
+    "installment": ["loan_amnt", "int_rate", "term"],
+    "annual_inc": ["annual_inc"],
+    "dti": ["dti"],
+    "fico_avg": ["fico_range_low", "fico_range_high"],
+    "inq_last_6mths": ["inq_last_6mths"],
+    "open_acc": ["open_acc"],
+    "pub_rec": ["pub_rec"],
+    "revol_bal": ["revol_bal"],
+    "revol_util": ["revol_util"],
+    "total_acc": ["total_acc"],
+    "delinq_2yrs": ["delinq_2yrs"],
+    "mort_acc": ["mort_acc"],
+    "pub_rec_bankruptcies": ["pub_rec_bankruptcies"],
+    "emp_length_years": ["emp_length"],
+    "credit_history_years": ["issue_d", "earliest_cr_line"],
+    "loan_to_income": ["loan_amnt", "annual_inc"],
+    "payment_to_income": ["installment", "annual_inc"],
+    "purpose": ["purpose"],
+    "home_ownership": ["home_ownership"],
+    "verification_status": ["verification_status"],
+    "addr_state": ["addr_state"],
+}
 
 # Raw (LendingClub) columns that are origination-time and therefore safe to load.
 RAW_WHITELIST: List[str] = [
-    "loan_amnt", "term", "int_rate", "installment", "emp_length", "home_ownership",
+    "id", "loan_amnt", "term", "int_rate", "installment", "emp_length", "home_ownership",
     "annual_inc", "verification_status", "issue_d", "loan_status", "purpose",
     "addr_state", "dti", "delinq_2yrs", "earliest_cr_line", "fico_range_low",
     "fico_range_high", "inq_last_6mths", "open_acc", "pub_rec", "revol_bal",
     "revol_util", "total_acc", "mort_acc", "pub_rec_bankruptcies",
 ]
-# Older / partial LendingClub extracts may lack these; they are filled with NaN.
+# Only these fields are necessary to define a resolved-loan target and time split.
+# Other origination-time fields may be absent in smaller public extracts; they remain
+# explicit NaN features and are reported as unavailable rather than fabricated.
+ESSENTIAL_RAW_COLUMNS: List[str] = ["loan_amnt", "term", "int_rate", "issue_d", "loan_status"]
 OPTIONAL_RAW_COLUMNS: List[str] = [
-    "mort_acc", "pub_rec_bankruptcies", "installment", "verification_status",
-    "fico_range_high", "inq_last_6mths", "emp_length",
+    col for col in RAW_WHITELIST if col not in ESSENTIAL_RAW_COLUMNS
 ]
 
 STATUS_TO_TARGET: Dict[str, int] = {
@@ -292,6 +321,11 @@ def _parse_emp_length(s: pd.Series) -> pd.Series:
 def _process_chunk(chunk: pd.DataFrame) -> Optional[pd.DataFrame]:
     """Label, parse, clean and feature-engineer a raw chunk. Returns None if nothing survives."""
     chunk = drop_leakage_columns(chunk, log=False)  # defensive; whitelist already excludes them
+    available_columns = set(chunk.columns)
+
+    for col in OPTIONAL_RAW_COLUMNS:
+        if col not in chunk.columns:
+            chunk[col] = np.nan
 
     # --- Target: keep only resolved loans --------------------------------- #
     status = chunk["loan_status"].astype(str).str.strip()
@@ -301,10 +335,6 @@ def _process_chunk(chunk: pd.DataFrame) -> Optional[pd.DataFrame]:
         return None
     chunk = chunk.loc[keep].copy()
     target = target.loc[keep].astype("int8")
-
-    for col in OPTIONAL_RAW_COLUMNS:
-        if col not in chunk.columns:
-            chunk[col] = np.nan
 
     # --- Dates ------------------------------------------------------------ #
     issue = pd.to_datetime(chunk["issue_d"], format="%b-%Y", errors="coerce")
@@ -350,18 +380,22 @@ def _process_chunk(chunk: pd.DataFrame) -> Optional[pd.DataFrame]:
     out = add_ratio_features(out)
 
     # --- Categoricals ------------------------------------------------------ #
-    out["purpose"] = (
-        chunk["purpose"].astype(str).str.strip().str.lower().replace({"nan": "other"})
-    )
-    out["home_ownership"] = (
-        chunk["home_ownership"].astype(str).str.strip().str.upper()
-        .replace({"NONE": "OTHER", "ANY": "OTHER", "NAN": "OTHER"})
-    )
-    out["verification_status"] = (
-        chunk["verification_status"].astype(str).str.strip().replace({"nan": "Not Verified"})
-    )
-    out["addr_state"] = chunk["addr_state"].astype(str).str.strip().str.upper().replace({"NAN": "UNK"})
+    for column in ("purpose", "home_ownership", "verification_status"):
+        values = chunk[column].astype("string").str.strip()
+        values = values.mask(values.str.lower().isin(["", "nan", "none", "<na>"]))
+        if column == "purpose":
+            values = values.str.lower()
+        elif column == "home_ownership":
+            values = values.str.upper().replace({"NONE": "OTHER", "ANY": "OTHER"})
+        out[column] = values
+    if "addr_state" in available_columns:
+        state = chunk["addr_state"].astype("string").str.strip().str.upper()
+        out["addr_state"] = state.mask(state.isin(["", "NAN", "NONE", "<NA>"]), "UNK")
+    else:
+        out["addr_state"] = "Unavailable"
     out[TARGET] = target
+    loan_id = chunk["id"].astype("string").fillna("").str.strip()
+    out["loan_id"] = loan_id
 
     # --- Essential-field validity ----------------------------------------- #
     out = out.dropna(subset=[DATE_COL, "loan_amnt", "int_rate", "term_months"])
@@ -369,7 +403,7 @@ def _process_chunk(chunk: pd.DataFrame) -> Optional[pd.DataFrame]:
     # --- Memory: down-cast numerics --------------------------------------- #
     for col in NUMERIC_FEATURES:
         out[col] = out[col].astype("float32")
-    return out[FINAL_COLUMNS]
+    return out[FINAL_COLUMNS + ["loan_id"]]
 
 
 # --------------------------------------------------------------------------- #
@@ -395,8 +429,7 @@ def load_lendingclub_chunked(
     leakage_found = identify_leakage_columns(header)
 
     usecols = [c for c in RAW_WHITELIST if c in header]
-    essential = [c for c in RAW_WHITELIST if c not in OPTIONAL_RAW_COLUMNS]
-    missing_essential = [c for c in essential if c not in usecols]
+    missing_essential = [c for c in ESSENTIAL_RAW_COLUMNS if c not in usecols]
     if missing_essential:
         raise ValueError(
             f"CSV is missing essential LendingClub columns: {missing_essential}. "
@@ -436,6 +469,17 @@ def load_lendingclub_chunked(
         raise ValueError("No resolved loans (Fully Paid / Charged Off / Default) found in the CSV.")
 
     df = pd.concat(frames, ignore_index=True)
+    before_dedup = len(df)
+    known_ids = df["loan_id"].ne("")
+    df = pd.concat(
+        [
+            df.loc[~known_ids],
+            df.loc[known_ids].drop_duplicates(subset=["loan_id"], keep="first"),
+        ],
+        ignore_index=True,
+    )
+    duplicate_ids_removed = before_dedup - len(df)
+    df = df.drop(columns=["loan_id"])
     df = df.sort_values(DATE_COL, kind="stable").reset_index(drop=True)
     assert_no_leakage(df)
 
@@ -444,15 +488,19 @@ def load_lendingclub_chunked(
         "n_chunks": n_chunks,
         "rows_read": int(rows_read),
         "rows_resolved_kept": int(len(df)),
-        "rows_discarded_unresolved_or_invalid": int(rows_read - len(df)),
+        "rows_discarded_unresolved_or_invalid": int(rows_read - rows_labeled),
+        "rows_after_deduplication": int(len(df)),
+        "duplicate_ids_removed": int(duplicate_ids_removed),
         "header_columns": len(header),
         "loaded_columns": len(usecols),
+        "available_raw_columns": usecols,
+        "unavailable_raw_columns": [c for c in RAW_WHITELIST if c not in usecols],
         "leakage_columns_dropped": leakage_found,
     }
     logger.info(
         "Load complete | read=%s rows | kept=%s resolved loans | discarded=%s (Current/Late/invalid) | "
         "memory=%.1f MB",
-        f"{rows_read:,}", f"{len(df):,}", f"{rows_read - len(df):,}",
+        f"{rows_read:,}", f"{len(df):,}", f"{rows_read - rows_labeled:,}",
         df.memory_usage(deep=True).sum() / 1e6,
     )
     return df, stats
@@ -838,6 +886,7 @@ def vintage_summary(df: pd.DataFrame) -> pd.DataFrame:
 def prepare_data(
     source: str = "auto",
     csv_path: Optional[str] = None,
+    source_url: Optional[str] = None,
     n_rows: int = 50_000,
     seed: int = 42,
     chunksize: int = 200_000,
@@ -891,10 +940,40 @@ def prepare_data(
         "created_utc": datetime.now(timezone.utc).isoformat(timespec="seconds"),
         "data_mode": mode,
         "source_file": str(path.name),
+        "source_url": source_url,
+        "provenance_note": (
+            "Source URL supplied by the user."
+            if source_url
+            else "Source URL was not supplied; verify and document the dataset source before presenting results."
+            if mode == "real"
+            else "Generated synthetic data; not a public dataset."
+        ),
         "seed": seed,
         "numeric_features": NUMERIC_FEATURES,
         "categorical_features": CATEGORICAL_FEATURES,
         "audit_columns": AUDIT_COLUMNS,
+        "available_audit_columns": [
+            c for c in AUDIT_COLUMNS
+            if c in load_stats["available_raw_columns"]
+            and c in df
+            and df[c].notna().any()
+            and not df[c].eq("UNK").all()
+        ],
+        "unavailable_audit_columns": [
+            c for c in AUDIT_COLUMNS
+            if c not in load_stats["available_raw_columns"]
+            or c not in df
+            or not df[c].notna().any()
+            or df[c].eq("UNK").all()
+        ],
+        "unavailable_model_features": [
+            feature
+            for feature, raw_columns in FEATURE_SOURCE_COLUMNS.items()
+            if any(raw not in load_stats["available_raw_columns"] for raw in raw_columns)
+            or feature not in df
+            or df[feature].isna().all()
+        ],
+        "excluded_raw_columns": ["address", "grade", "sub_grade"],
         "target": TARGET,
         "date_col": DATE_COL,
         "split": {
@@ -948,6 +1027,7 @@ def _parse_args(argv: Optional[List[str]] = None) -> argparse.Namespace:
     p.add_argument("--source", choices=["auto", "csv", "synthetic"], default="auto",
                    help="auto = real CSV if found else synthetic fallback (default).")
     p.add_argument("--csv-path", default=None, help="Path to a real LendingClub CSV (.csv or .csv.gz).")
+    p.add_argument("--source-url", default=None, help="Exact public dataset URL for provenance metadata.")
     p.add_argument("--n-rows", type=int, default=50_000, help="Rows for the synthetic dataset.")
     p.add_argument("--seed", type=int, default=42, help="Random seed for synthetic data.")
     p.add_argument("--regenerate", action="store_true", help="Force re-generation of synthetic data.")
@@ -967,6 +1047,7 @@ def main(argv: Optional[List[str]] = None) -> None:
     train, test, meta = prepare_data(
         source=args.source,
         csv_path=args.csv_path,
+        source_url=args.source_url,
         n_rows=args.n_rows,
         seed=args.seed,
         chunksize=args.chunksize,
