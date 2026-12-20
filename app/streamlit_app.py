@@ -69,6 +69,9 @@ from src.train_evaluate import (  # noqa: E402
     ROC_PR_PLOT_PATH,
 )
 
+EDA_SUMMARY_PATH = PROJECT_ROOT / "results" / "eda_summary.csv"
+EDA_OVERVIEW_PATH = PROJECT_ROOT / "results" / "eda_overview.png"
+
 st.set_page_config(
     page_title="P2P Credit Risk Scoring",
     page_icon="🏦",
@@ -189,6 +192,9 @@ def build_feature_frame(art: dict, inputs: Dict[str, object]) -> pd.DataFrame:
     )
     df = pd.DataFrame([row])
     df = add_ratio_features(df)  # loan_to_income, payment_to_income
+    for feature in art.get("unavailable_model_features", []):
+        if feature in df.columns:
+            df[feature] = np.nan
     for c in cols:
         if c not in df.columns:
             df[c] = np.nan
@@ -326,6 +332,7 @@ def _clamp_default(art: dict, feat: str, lo: float, hi: float, step: float = 1.0
 def sidebar_inputs(art: dict) -> Tuple[Dict[str, object], set]:
     st.sidebar.header("Borrower details")
     opts = art["categorical_options"]
+    unavailable = set(art.get("unavailable_model_features", []))
 
     loan_amnt = st.sidebar.number_input(
         "Loan amount ($)", min_value=1_000, max_value=40_000, step=250,
@@ -344,9 +351,13 @@ def sidebar_inputs(art: dict) -> Tuple[Dict[str, object], set]:
         "Debt-to-income, DTI (%)", 0.0, 60.0,
         float(round(_clamp_default(art, "dti", 0.0, 60.0, 0.0), 1)), 0.5,
     )
-    fico = st.sidebar.slider(
-        "FICO score", 600, 850, int(_clamp_default(art, "fico_avg", 600, 850, 5)), 5,
-    )
+    fico = None
+    if "fico_avg" not in unavailable:
+        fico = st.sidebar.slider(
+            "FICO score", 600, 850, int(_clamp_default(art, "fico_avg", 600, 850, 5)), 5,
+        )
+    else:
+        st.sidebar.caption("FICO is unavailable in this dataset and is not used for scoring.")
     purposes = opts.get("purpose", ["debt_consolidation"])
     purpose = st.sidebar.selectbox(
         "Loan purpose", purposes,
@@ -367,10 +378,11 @@ def sidebar_inputs(art: dict) -> Tuple[Dict[str, object], set]:
         "int_rate": float(int_rate),
         "annual_inc": float(annual_inc),
         "dti": float(dti),
-        "fico_avg": float(fico),
         "purpose": purpose,
         "home_ownership": home,
     }
+    if fico is not None:
+        inputs["fico_avg"] = float(fico)
 
     overrides: set = set()
     with st.sidebar.expander("Advanced: other credit-file details (optional)"):
@@ -383,14 +395,17 @@ def sidebar_inputs(art: dict) -> Tuple[Dict[str, object], set]:
                 index=ver_opts.index(ver_def) if ver_def in ver_opts else 0)
             inputs["emp_length_years"] = float(st.slider(
                 "Employment length (yrs)", 0, 10, int(_clamp_default(art, "emp_length_years", 0, 10))))
-            inputs["credit_history_years"] = float(st.slider(
-                "Credit history (yrs)", 0, 50, int(_clamp_default(art, "credit_history_years", 0, 50))))
+            if "credit_history_years" not in unavailable:
+                inputs["credit_history_years"] = float(st.slider(
+                    "Credit history (yrs)", 0, 50, int(_clamp_default(art, "credit_history_years", 0, 50))))
             inputs["revol_util"] = float(st.slider(
                 "Revolving utilisation (%)", 0, 150, int(_clamp_default(art, "revol_util", 0, 150))))
-            inputs["inq_last_6mths"] = float(st.slider(
-                "Credit inquiries (6 mo)", 0, 8, int(_clamp_default(art, "inq_last_6mths", 0, 8))))
-            inputs["delinq_2yrs"] = float(st.slider(
-                "Delinquencies (2 yrs)", 0, 10, int(_clamp_default(art, "delinq_2yrs", 0, 10))))
+            if "inq_last_6mths" not in unavailable:
+                inputs["inq_last_6mths"] = float(st.slider(
+                    "Credit inquiries (6 mo)", 0, 8, int(_clamp_default(art, "inq_last_6mths", 0, 8))))
+            if "delinq_2yrs" not in unavailable:
+                inputs["delinq_2yrs"] = float(st.slider(
+                    "Delinquencies (2 yrs)", 0, 10, int(_clamp_default(art, "delinq_2yrs", 0, 10))))
             inputs["pub_rec"] = float(st.slider(
                 "Public records", 0, 5, int(_clamp_default(art, "pub_rec", 0, 5))))
             inputs["open_acc"] = float(st.slider(
@@ -421,6 +436,13 @@ def out_of_range_notes(art: dict, X: pd.DataFrame) -> List[str]:
 
 def tab_score(assets: dict, inputs: Dict[str, object], overrides: set) -> None:
     art, spec = assets["art"], assets["spec"]
+    unavailable = art.get("unavailable_model_features", [])
+    if unavailable:
+        st.warning(
+            "This dataset does not contain these model inputs: "
+            + ", ".join(FEATURE_LABELS.get(name, name) for name in unavailable)
+            + ". They remain missing; the model does not invent values for them."
+        )
     X = build_feature_frame(art, inputs)
     pd_cal = float(predict_pd(assets["cal"], X)[0])
     pd_raw = float(predict_pd(assets["raw"], X)[0])
@@ -610,11 +632,14 @@ def tab_fairness(assets: dict) -> None:
         ho = fm[fm["attribute"] == "home_ownership"]
         cols = ["group", "n", "observed_default_rate", "mean_pred_pd", "approval_rate", "fpr",
                 "fnr", "di_ratio", "fpr_ratio", "assessment"]
-        st.markdown("**home_ownership**")
-        st.dataframe(ho[cols].style.format(
-            {"observed_default_rate": "{:.1%}", "mean_pred_pd": "{:.1%}", "approval_rate": "{:.1%}",
-             "fpr": "{:.1%}", "fnr": "{:.1%}", "di_ratio": "{:.2f}", "fpr_ratio": "{:.2f}", "n": "{:,}"},
-            na_rep="-").hide(axis="index"))
+        if "home_ownership" in set(assets["art"].get("unavailable_model_features", [])):
+            st.info("Home-ownership fairness analysis is unavailable: the source field is missing.")
+        else:
+            st.markdown("**home_ownership**")
+            st.dataframe(ho[cols].style.format(
+                {"observed_default_rate": "{:.1%}", "mean_pred_pd": "{:.1%}", "approval_rate": "{:.1%}",
+                 "fpr": "{:.1%}", "fnr": "{:.1%}", "di_ratio": "{:.2f}", "fpr_ratio": "{:.2f}", "n": "{:,}"},
+                na_rep="-").hide(axis="index"))
         flagged = fm[fm["assessment"].astype(str).str.startswith("REVIEW")]
         st.markdown("**Flagged groups (all attributes)**")
         if flagged.empty:
@@ -624,14 +649,42 @@ def tab_fairness(assets: dict) -> None:
                                   "fpr_ratio", "assessment"]].style.format(
                 {"approval_rate": "{:.1%}", "fpr": "{:.1%}", "di_ratio": "{:.2f}",
                  "fpr_ratio": "{:.2f}", "n": "{:,}"}, na_rep="-").hide(axis="index"))
-        with st.expander("addr_state details"):
-            stt = fm[fm["attribute"] == "addr_state"].sort_values("n", ascending=False)
-            st.dataframe(stt[cols].style.format(
-                {"observed_default_rate": "{:.1%}", "mean_pred_pd": "{:.1%}", "approval_rate": "{:.1%}",
-                 "fpr": "{:.1%}", "fnr": "{:.1%}", "di_ratio": "{:.2f}", "fpr_ratio": "{:.2f}",
-                 "n": "{:,}"}, na_rep="-").hide(axis="index"))
+        if "addr_state" not in set(assets["art"].get("available_audit_columns", [])):
+            st.info("State-based fairness analysis is unavailable: the source dataset has no state field.")
+        else:
+            with st.expander("addr_state details"):
+                stt = fm[fm["attribute"] == "addr_state"].sort_values("n", ascending=False)
+                st.dataframe(stt[cols].style.format(
+                    {"observed_default_rate": "{:.1%}", "mean_pred_pd": "{:.1%}", "approval_rate": "{:.1%}",
+                     "fpr": "{:.1%}", "fnr": "{:.1%}", "di_ratio": "{:.2f}", "fpr_ratio": "{:.2f}",
+                     "n": "{:,}"}, na_rep="-").hide(axis="index"))
     
-        st.caption("`addr_state` is used strictly for post-hoc fairness auditing and is excluded from model training features.")
+        if "addr_state" in set(assets["art"].get("available_audit_columns", [])):
+            st.caption("`addr_state` is used strictly for post-hoc fairness auditing and is excluded from model training features.")
+
+
+def tab_eda(assets: dict) -> None:
+    st.subheader("Exploratory data analysis")
+    art = assets["art"]
+    st.caption(
+        f"Source file: {art.get('source_file', 'unknown')} · "
+        f"Source URL: {art.get('source_url') or 'not recorded'}"
+    )
+    if EDA_OVERVIEW_PATH.exists():
+        st.image(str(EDA_OVERVIEW_PATH), caption="Resolved loan outcomes and issue-year default rate")
+    else:
+        st.info("EDA plot is not available. Run `python -m src.pipeline` to generate it.")
+    summary = _read_csv(EDA_SUMMARY_PATH)
+    if summary is None:
+        st.info("EDA summary is not available yet.")
+    else:
+        st.dataframe(summary, hide_index=True, use_container_width=True)
+    unavailable = art.get("unavailable_model_features", [])
+    if unavailable:
+        st.warning(
+            "Unavailable model inputs (kept missing, not fabricated): "
+            + ", ".join(FEATURE_LABELS.get(name, name) for name in unavailable)
+        )
 
 
 def main() -> None:
@@ -641,11 +694,16 @@ def main() -> None:
         "Calibrated LightGBM default probability, risk score bands (A–E), "
         "TreeSHAP borrower risk drivers, and fairness governance audit."
     )
+    if assets["art"].get("source_url"):
+        st.caption(f"Dataset source: {assets['art']['source_url']}")
+    else:
+        st.warning("Dataset source URL has not been recorded; do not present this run as provenance-verified.")
     inputs, overrides = sidebar_inputs(assets["art"])
-    t1, t2, t3 = st.tabs([
+    t1, t2, t3, t4 = st.tabs([
         "Borrower Risk Scoring",
         "Model & Calibration Validation",
         "Fairness & Governance Audit",
+        "Exploratory Data Analysis",
     ])
     with t1:
         tab_score(assets, inputs, overrides)
@@ -653,6 +711,8 @@ def main() -> None:
         tab_performance(assets)
     with t3:
         tab_fairness(assets)
+    with t4:
+        tab_eda(assets)
 
 
 if __name__ == "__main__":
