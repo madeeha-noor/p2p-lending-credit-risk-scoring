@@ -1,7 +1,7 @@
 LEAKAGE AUDIT - post-origination columns excluded from the modelling dataset
-Generated : 2026-12-06T12:03:44+00:00
-Source    : lendingclub_synthetic.csv
-Header columns: 44 | Loaded origination-time columns: 25
+Generated : 2026-12-21T02:40:37+00:00
+Source    : accepted_2007_to_2018Q4.csv.gz
+Header columns: 151 | Loaded origination-time columns: 26
 
 Handling: leakage columns are excluded at read time (not in the usecols whitelist),
 defensively dropped per chunk, and the final dataset is asserted leakage-free.
@@ -15,12 +15,24 @@ CORE leakage columns (required):
   - last_fico_range_high       [FOUND & DROPPED] FICO from a post-origination credit pull - reflects post-loan distress.
 
 EXTENDED leakage columns found & dropped:
+  - out_prncp_inv              Outstanding principal (investor portion) - encodes repayment progress.
   - total_pymnt_inv            Payments received by investors - post-origination servicing data.
   - total_rec_prncp            Principal received to date - post-origination servicing data.
   - total_rec_int              Interest received to date - post-origination servicing data.
   - total_rec_late_fee         Late fees received - only exist after missed payments.
-  - out_prncp_inv              Outstanding principal (investor portion) - encodes repayment progress.
   - last_pymnt_amnt            Amount of last payment - post-origination servicing data.
   - next_pymnt_d               Next scheduled payment date - exists only for live loans.
   - last_credit_pull_d         Date of the most recent credit pull - post-origination.
   - last_fico_range_low        FICO (low) from a post-origination credit pull.
+  - hardship_flag              Hardship plan indicator - post-origination.
+  - hardship_type              Hardship plan type - post-origination.
+  - hardship_reason            Hardship reason - post-origination.
+  - hardship_status            Hardship plan status - post-origination.
+  - hardship_start_date        Hardship start date - post-origination.
+  - hardship_end_date          Hardship end date - post-origination.
+  - debt_settlement_flag       Debt-settlement indicator - only set after distress.
+  - settlement_status          Settlement outcome - post-default information.
+  - settlement_date            Settlement date - post-default information.
+  - settlement_amount          Settlement amount - post-default information.
+  - settlement_percentage      Settlement percentage - post-default information.
+  - settlement_term            Settlement term - post-default information.
