@@ -4,7 +4,7 @@ pandas>=2.0,<3.0
 pyarrow>=14.0          # parquet I/O for processed splits
 
 # Modeling (scikit-learn >= 1.6 is required for FrozenEstimator-based calibration)
-scikit-learn==1.6.1
+scikit-learn>=1.6
 lightgbm>=4.3
 joblib>=1.3
 
