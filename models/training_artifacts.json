@@ -1,7 +1,7 @@
 {
-  "created_utc": "2026-12-21T02:45:57+00:00",
+  "created_utc": "2026-12-21T03:01:07+00:00",
   "versions": {
-    "scikit_learn": "1.6.1",
+    "scikit_learn": "1.10.0",
     "lightgbm": "4.6.0"
   },
   "data_mode": "real",
@@ -49,9 +49,9 @@
     ]
   },
   "optimal_thresholds": {
-    "logreg": 0.45979,
+    "logreg": 0.45886,
     "lgbm_raw": 0.17156,
-    "lgbm_cal": 0.20196
+    "lgbm_cal": 0.22817
   },
   "feature_names_raw": [
     "loan_amnt",
@@ -390,15 +390,15 @@
   "metrics": [
     {
       "Model": "Logistic Regression (balanced)",
-      "ROC-AUC": 0.6948896140085007,
-      "PR-AUC": 0.3654112727086624,
-      "F1-Score (t=0.50)": 0.4367082409194343,
-      "F1-Score (tuned)": 0.43884104172558297,
-      "Tuned Threshold": 0.45978807634165714,
-      "Log-Loss": 0.6449620314406094,
-      "Brier Score": 0.22292545999752367,
-      "ECE (10-bin)": 0.24490244714574003,
-      "Mean Pred PD": 0.4630987223692619
+      "ROC-AUC": 0.6949027776091767,
+      "PR-AUC": 0.3654047807806312,
+      "F1-Score (t=0.50)": 0.4365265358062083,
+      "F1-Score (tuned)": 0.43876829055709937,
+      "Tuned Threshold": 0.45885565876960754,
+      "Log-Loss": 0.6451077119053004,
+      "Brier Score": 0.22297925486359435,
+      "ECE (10-bin)": 0.24501859419410923,
+      "Mean Pred PD": 0.4632148694176311
     },
     {
       "Model": "Raw LightGBM",
@@ -416,13 +416,13 @@
       "Model": "Calibrated LightGBM (sigmoid)",
       "ROC-AUC": 0.7052003002560323,
       "PR-AUC": 0.3836025565505015,
-      "F1-Score (t=0.50)": 0.25426667452969276,
+      "F1-Score (t=0.50)": 0.24164400120882443,
       "F1-Score (tuned)": 0.446095526914329,
-      "Tuned Threshold": 0.20195533441921043,
-      "Log-Loss": 0.48799867543502873,
-      "Brier Score": 0.15866750213818268,
-      "ECE (10-bin)": 0.03666449731653165,
-      "Mean Pred PD": 0.24278237360583493
+      "Tuned Threshold": 0.22816832758410446,
+      "Log-Loss": 0.4814600622666607,
+      "Brier Score": 0.15686490210377405,
+      "ECE (10-bin)": 0.025199102840902387,
+      "Mean Pred PD": 0.24339537806442438
     }
   ]
 }
