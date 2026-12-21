@@ -1,17 +1,24 @@
 {
-  "created_utc": "2026-12-06T12:03:52+00:00",
+  "created_utc": "2026-12-21T02:45:57+00:00",
   "versions": {
-    "scikit_learn": "1.9.1",
-    "lightgbm": "4.7.0"
+    "scikit_learn": "1.6.1",
+    "lightgbm": "4.6.0"
   },
-  "data_mode": "synthetic",
-  "source_file": "lendingclub_synthetic.csv",
+  "data_mode": "real",
+  "source_file": "accepted_2007_to_2018Q4.csv.gz",
+  "source_url": null,
+  "provenance_note": "Source URL was not supplied; verify and document the dataset source before presenting results.",
+  "unavailable_model_features": [],
+  "available_audit_columns": [
+    "addr_state"
+  ],
+  "unavailable_audit_columns": [],
   "seed": 42,
   "calibration": {
-    "method": "isotonic",
+    "method": "sigmoid",
     "cal_size_requested": 0.2,
     "embargo_months": 0,
-    "cal_cutoff_date": "2016-08-01",
+    "cal_cutoff_date": "2016-01-01",
     "used_frozen_estimator": true
   },
   "lgbm_params": {
@@ -21,30 +28,30 @@
     "min_child_samples": 50
   },
   "splits": {
-    "n_fit": 26233,
-    "n_cal": 6767,
-    "n_test": 8321,
-    "fit_default_rate": 0.18557,
-    "cal_default_rate": 0.20511,
-    "test_default_rate": 0.19216,
-    "naive_test_brier": 0.15524,
+    "n_fit": 829355,
+    "n_cal": 235774,
+    "n_test": 282970,
+    "fit_default_rate": 0.18456,
+    "cal_default_rate": 0.23137,
+    "test_default_rate": 0.2182,
+    "naive_test_brier": 0.17059,
     "fit_date_range": [
-      "2012-01-01",
-      "2016-07-01"
+      "2007-06-01",
+      "2015-12-01"
     ],
     "cal_date_range": [
-      "2016-08-01",
-      "2017-07-01"
+      "2016-01-01",
+      "2016-09-01"
     ],
     "test_date_range": [
-      "2017-08-01",
+      "2016-10-01",
       "2018-12-01"
     ]
   },
   "optimal_thresholds": {
-    "logreg": 0.47715,
-    "lgbm_raw": 0.19288,
-    "lgbm_cal": 0.21642
+    "logreg": 0.45979,
+    "lgbm_raw": 0.17156,
+    "lgbm_cal": 0.20196
   },
   "feature_names_raw": [
     "loan_amnt",
@@ -125,6 +132,7 @@
     "purpose_car",
     "purpose_credit_card",
     "purpose_debt_consolidation",
+    "purpose_educational",
     "purpose_home_improvement",
     "purpose_house",
     "purpose_major_purchase",
@@ -134,10 +142,12 @@
     "purpose_renewable_energy",
     "purpose_small_business",
     "purpose_vacation",
+    "purpose_wedding",
     "home_ownership_MORTGAGE",
     "home_ownership_OTHER",
     "home_ownership_OWN",
     "home_ownership_RENT",
+    "home_ownership_None",
     "verification_status_Not Verified",
     "verification_status_Source Verified",
     "verification_status_Verified"
@@ -145,107 +155,107 @@
   "top_lgbm_features": [
     {
       "feature": "int_rate",
-      "gain": 21346.73,
-      "gain_share": 0.26003
+      "gain": 603978.89,
+      "gain_share": 0.5083
+    },
+    {
+      "feature": "term_months",
+      "gain": 181285.56,
+      "gain_share": 0.15257
     },
     {
       "feature": "fico_avg",
-      "gain": 7899.59,
-      "gain_share": 0.09623
-    },
-    {
-      "feature": "revol_util",
-      "gain": 6367.44,
-      "gain_share": 0.07756
+      "gain": 67182.68,
+      "gain_share": 0.05654
     },
     {
       "feature": "dti",
-      "gain": 5670.63,
-      "gain_share": 0.06908
-    },
-    {
-      "feature": "revol_bal",
-      "gain": 5196.47,
-      "gain_share": 0.0633
-    },
-    {
-      "feature": "credit_history_years",
-      "gain": 4856.04,
-      "gain_share": 0.05915
-    },
-    {
-      "feature": "annual_inc",
-      "gain": 4744.74,
-      "gain_share": 0.0578
+      "gain": 53129.51,
+      "gain_share": 0.04471
     },
     {
       "feature": "loan_to_income",
-      "gain": 3988.35,
-      "gain_share": 0.04858
-    },
-    {
-      "feature": "payment_to_income",
-      "gain": 3951.54,
-      "gain_share": 0.04813
-    },
-    {
-      "feature": "installment",
-      "gain": 3835.7,
-      "gain_share": 0.04672
-    },
-    {
-      "feature": "loan_amnt",
-      "gain": 3189.19,
-      "gain_share": 0.03885
-    },
-    {
-      "feature": "total_acc",
-      "gain": 2326.38,
-      "gain_share": 0.02834
-    },
-    {
-      "feature": "emp_length_years",
-      "gain": 1849.13,
-      "gain_share": 0.02252
-    },
-    {
-      "feature": "open_acc",
-      "gain": 1826.71,
-      "gain_share": 0.02225
+      "gain": 30673.91,
+      "gain_share": 0.02581
     },
     {
       "feature": "mort_acc",
-      "gain": 959.28,
-      "gain_share": 0.01169
+      "gain": 30299.56,
+      "gain_share": 0.0255
+    },
+    {
+      "feature": "payment_to_income",
+      "gain": 28882.14,
+      "gain_share": 0.02431
+    },
+    {
+      "feature": "annual_inc",
+      "gain": 26611.27,
+      "gain_share": 0.0224
+    },
+    {
+      "feature": "revol_bal",
+      "gain": 22003.45,
+      "gain_share": 0.01852
+    },
+    {
+      "feature": "inq_last_6mths",
+      "gain": 16227.22,
+      "gain_share": 0.01366
+    },
+    {
+      "feature": "credit_history_years",
+      "gain": 16083.42,
+      "gain_share": 0.01354
+    },
+    {
+      "feature": "open_acc",
+      "gain": 15618.5,
+      "gain_share": 0.01314
+    },
+    {
+      "feature": "home_ownership_MORTGAGE",
+      "gain": 12752.48,
+      "gain_share": 0.01073
+    },
+    {
+      "feature": "loan_amnt",
+      "gain": 11435.0,
+      "gain_share": 0.00962
+    },
+    {
+      "feature": "home_ownership_RENT",
+      "gain": 11235.24,
+      "gain_share": 0.00946
     }
   ],
   "numeric_defaults": {
-    "loan_amnt": 12875.0,
+    "loan_amnt": 12000.0,
     "term_months": 36.0,
-    "int_rate": 13.49,
-    "installment": 394.53,
-    "annual_inc": 62505.0,
-    "dti": 17.7,
-    "fico_avg": 697.0,
+    "int_rate": 12.99,
+    "installment": 377.19,
+    "annual_inc": 64000.0,
+    "dti": 17.48,
+    "fico_avg": 692.0,
     "inq_last_6mths": 0.0,
     "open_acc": 11.0,
     "pub_rec": 0.0,
-    "revol_bal": 9655.0,
-    "revol_util": 52.0,
-    "total_acc": 25.0,
+    "revol_bal": 11580.0,
+    "revol_util": 55.6,
+    "total_acc": 24.0,
     "delinq_2yrs": 0.0,
     "mort_acc": 1.0,
     "pub_rec_bankruptcies": 0.0,
-    "emp_length_years": 7.0,
-    "credit_history_years": 17.7467,
-    "loan_to_income": 0.2032,
-    "payment_to_income": 0.0745
+    "emp_length_years": 6.0,
+    "credit_history_years": 14.7488,
+    "loan_to_income": 0.2024,
+    "payment_to_income": 0.0742
   },
   "numeric_quantiles": {
     "loan_amnt": {
-      "p05": 4675.0,
-      "p50": 12875.0,
-      "p95": 35360.0
+      "p05": 3500.0,
+      "p50": 12000.0,
+      "p95": 31200.0
     },
     "term_months": {
       "p05": 36.0,
@@ -253,39 +263,39 @@
       "p95": 60.0
     },
     "int_rate": {
-      "p05": 6.006,
-      "p50": 13.49,
-      "p95": 20.29
+      "p05": 6.62,
+      "p50": 12.99,
+      "p95": 20.99
     },
     "installment": {
-      "p05": 143.034,
-      "p50": 394.53,
-      "p95": 1013.302
+      "p05": 116.007,
+      "p50": 377.19,
+      "p95": 917.97
     },
     "annual_inc": {
-      "p05": 25383.2,
-      "p50": 62505.0,
-      "p95": 156581.6
+      "p05": 28000.0,
+      "p50": 64000.0,
+      "p95": 150000.0
     },
     "dti": {
-      "p05": 6.93,
-      "p50": 17.7,
-      "p95": 35.3445
+      "p05": 5.1,
+      "p50": 17.48,
+      "p95": 32.47
     },
     "fico_avg": {
       "p05": 662.0,
-      "p50": 697.0,
-      "p95": 752.0
+      "p50": 692.0,
+      "p95": 757.0
     },
     "inq_last_6mths": {
       "p05": 0.0,
       "p50": 0.0,
-      "p95": 2.0
+      "p95": 3.0
     },
     "open_acc": {
-      "p05": 6.0,
+      "p05": 5.0,
       "p50": 11.0,
-      "p95": 17.0
+      "p95": 21.0
     },
     "pub_rec": {
       "p05": 0.0,
@@ -293,29 +303,29 @@
       "p95": 1.0
     },
     "revol_bal": {
-      "p05": 1525.6,
-      "p50": 9655.0,
-      "p95": 37581.0
+      "p05": 1966.0,
+      "p50": 11580.0,
+      "p95": 43074.0
     },
     "revol_util": {
-      "p05": 12.3,
-      "p50": 52.0,
-      "p95": 92.0
+      "p05": 13.5,
+      "p50": 55.6,
+      "p95": 92.3
     },
     "total_acc": {
-      "p05": 17.0,
-      "p50": 25.0,
-      "p95": 34.0
+      "p05": 9.0,
+      "p50": 24.0,
+      "p95": 47.0
     },
     "delinq_2yrs": {
       "p05": 0.0,
       "p50": 0.0,
-      "p95": 1.0
+      "p95": 2.0
     },
     "mort_acc": {
       "p05": 0.0,
       "p50": 1.0,
-      "p95": 4.0
+      "p95": 6.0
     },
     "pub_rec_bankruptcies": {
       "p05": 0.0,
@@ -324,23 +334,23 @@
     },
     "emp_length_years": {
       "p05": 0.0,
-      "p50": 7.0,
+      "p50": 6.0,
       "p95": 10.0
     },
     "credit_history_years": {
-      "p05": 9.7484,
-      "p50": 17.7467,
-      "p95": 30.032
+      "p05": 6.3354,
+      "p50": 14.7488,
+      "p95": 30.5818
     },
     "loan_to_income": {
-      "p05": 0.0631,
-      "p50": 0.2032,
-      "p95": 0.6423
+      "p05": 0.0566,
+      "p50": 0.2024,
+      "p95": 0.42
     },
     "payment_to_income": {
-      "p05": 0.0226,
-      "p50": 0.0745,
-      "p95": 0.2428
+      "p05": 0.022,
+      "p50": 0.0742,
+      "p95": 0.1548
     }
   },
   "categorical_defaults": {
@@ -355,13 +365,15 @@
       "home_improvement",
       "other",
       "major_purchase",
-      "car",
       "small_business",
+      "car",
       "medical",
       "moving",
       "vacation",
       "house",
-      "renewable_energy"
+      "wedding",
+      "renewable_energy",
+      "educational"
     ],
     "home_ownership": [
       "MORTGAGE",
@@ -378,39 +390,39 @@
   "metrics": [
     {
       "Model": "Logistic Regression (balanced)",
-      "ROC-AUC": 0.6979052755190083,
-      "PR-AUC": 0.35451440391812267,
-      "F1-Score (t=0.50)": 0.41133100504462555,
-      "F1-Score (tuned)": 0.4081047157970235,
-      "Tuned Threshold": 0.47714880108833313,
-      "Log-Loss": 0.6292124598305361,
-      "Brier Score": 0.22035518948796118,
-      "ECE (10-bin)": 0.27009583859713504,
-      "Mean Pred PD": 0.462260241914044
+      "ROC-AUC": 0.6948896140085007,
+      "PR-AUC": 0.3654112727086624,
+      "F1-Score (t=0.50)": 0.4367082409194343,
+      "F1-Score (tuned)": 0.43884104172558297,
+      "Tuned Threshold": 0.45978807634165714,
+      "Log-Loss": 0.6449620314406094,
+      "Brier Score": 0.22292545999752367,
+      "ECE (10-bin)": 0.24490244714574003,
+      "Mean Pred PD": 0.4630987223692619
     },
     {
       "Model": "Raw LightGBM",
-      "ROC-AUC": 0.6905358135356466,
-      "PR-AUC": 0.340072484117527,
-      "F1-Score (t=0.50)": 0.05555555555555555,
-      "F1-Score (tuned)": 0.4071055381400209,
-      "Tuned Threshold": 0.1928812828164084,
-      "Log-Loss": 0.4541821749614686,
-      "Brier Score": 0.1440558058394701,
-      "ECE (10-bin)": 0.01200223214034752,
-      "Mean Pred PD": 0.18278589483388932
+      "ROC-AUC": 0.7052003002560323,
+      "PR-AUC": 0.3836025565505015,
+      "F1-Score (t=0.50)": 0.1555943335302766,
+      "F1-Score (tuned)": 0.446095526914329,
+      "Tuned Threshold": 0.17155816543253458,
+      "Log-Loss": 0.4823727710331791,
+      "Brier Score": 0.1566639654162353,
+      "ECE (10-bin)": 0.033227050570100544,
+      "Mean Pred PD": 0.19139899652087178
     },
     {
-      "Model": "Calibrated LightGBM (isotonic)",
-      "ROC-AUC": 0.6901580856377992,
-      "PR-AUC": 0.32886606667212054,
-      "F1-Score (t=0.50)": 0.09075439591605218,
-      "F1-Score (tuned)": 0.4071055381400209,
-      "Tuned Threshold": 0.21641791044776118,
-      "Log-Loss": 0.46318454626479977,
-      "Brier Score": 0.14455549072605353,
-      "ECE (10-bin)": 0.015119492685537708,
-      "Mean Pred PD": 0.20335062817229815
+      "Model": "Calibrated LightGBM (sigmoid)",
+      "ROC-AUC": 0.7052003002560323,
+      "PR-AUC": 0.3836025565505015,
+      "F1-Score (t=0.50)": 0.25426667452969276,
+      "F1-Score (tuned)": 0.446095526914329,
+      "Tuned Threshold": 0.20195533441921043,
+      "Log-Loss": 0.48799867543502873,
+      "Brier Score": 0.15866750213818268,
+      "ECE (10-bin)": 0.03666449731653165,
+      "Mean Pred PD": 0.24278237360583493
     }
   ]
 }

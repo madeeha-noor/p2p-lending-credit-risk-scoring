@@ -1,7 +1,7 @@
 {
-  "created_utc": "2026-12-06T12:03:57+00:00",
+  "created_utc": "2026-12-21T02:46:05+00:00",
   "probability_column": "prob_lgbm_cal",
-  "calibration_method": "isotonic",
+  "calibration_method": "sigmoid",
   "edges": [
     0.0,
     0.05,
